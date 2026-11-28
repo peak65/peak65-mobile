@@ -4,6 +4,8 @@
 // (app/(main)/program.tsx) and the coach athlete view (app/(main)/coach-athlete.tsx).
 
 import type { ExerciseItem } from '../app/_layout';
+// The "a string that trims to something" guard, shared with a day's title and note.
+import { dayText } from './dayText';
 
 export type ExGroup =
   | { kind: 'single'; ex: ExerciseItem; origIdx: number }
@@ -42,6 +44,46 @@ export function forTimeHeading(first: {
   if (rounds != null && rounds > 0) parts.push(`${rounds} ROUND${rounds === 1 ? '' : 'S'}`);
   if (cap != null && cap > 0) parts.push(`${cap} MIN CAP`);
   return parts.length ? `FOR TIME — ${parts.join(' · ')}` : 'FOR TIME';
+}
+
+// A count worth printing: a finite number above zero, as forTimeHeading takes it.
+const positive = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 'S'}`;
+
+// "EMOM — TECHNIQUE · 10 MIN · 10 ROUNDS". Follows the web's emomHeading
+// (src/lib/printableProgram.ts) with one deliberate difference: the minutes are shown
+// whether or not there is a label. The web shows them only when unlabelled, which
+// hides how long a labelled EMOM runs. It always names itself EMOM, and leaves out
+// any part that is missing. The portal stamps emom_label: '' on a new EMOM, so the
+// label counts only when it is a string that trims to something (lib/dayText.ts).
+export function emomHeading(first: {
+  emom_label?: unknown;
+  emom_total_minutes?: unknown;
+  emom_rounds?: unknown;
+}): string {
+  const parts: string[] = [];
+  const label = dayText(first.emom_label);
+  const minutes = positive(first.emom_total_minutes);
+  const rounds = positive(first.emom_rounds);
+  if (label) parts.push(label.toUpperCase());
+  if (minutes != null) parts.push(`${minutes} MIN`);
+  if (rounds != null) parts.push(plural(rounds, 'ROUND'));
+  return parts.length ? `EMOM — ${parts.join(' · ')}` : 'EMOM';
+}
+
+// "AMRAP — FINISHER · 20 MIN CAP", as the web's amrapHeading. The cap is the limit,
+// so it reads "MIN CAP" - "20 MIN" alone reads as a duration. Same label guard as EMOM.
+export function amrapHeading(first: {
+  amrap_label?: unknown;
+  amrap_time_cap?: unknown;
+}): string {
+  const parts: string[] = [];
+  const label = dayText(first.amrap_label);
+  const cap = positive(first.amrap_time_cap);
+  if (label) parts.push(label.toUpperCase());
+  if (cap != null) parts.push(`${cap} MIN CAP`);
+  return parts.length ? `AMRAP — ${parts.join(' · ')}` : 'AMRAP';
 }
 
 export function groupBySuperset(exercises: ExerciseItem[]): ExGroup[] {

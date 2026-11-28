@@ -88,12 +88,16 @@ for (const fx of fixtures) {
     let block = got;
     let restMsg = '';
     if (piece === 'coach-athlete.tsx SessionDetail') {
-      // new = ref[0] + day block + ref[1..]
+      // The day text block is the first child (lines 1..exp.length). Take it out of the
+      // working tree, and out of the ref too when the ref already has it (any ref from
+      // the day text commit on); what is left must be identical.
       const ref = base[fx.id + '|' + piece] ?? [];
-      const k = got.length - ref.length;
-      block = got.slice(1, 1 + k);
-      const outer = [got[0], ...got.slice(1 + k)];
-      if (k < 0 || outer.length !== ref.length || outer.some((l, i) => l !== ref[i])) {
+      const at1 = (lines) => exp.length > 0 && exp.every((l, i) => lines[1 + i] === l);
+      block = got.slice(1, 1 + exp.length);
+      const strip = (lines) => (at1(lines) ? [lines[0], ...lines.slice(1 + exp.length)] : lines);
+      const outer = strip(got);
+      const refOuter = strip(ref);
+      if (outer.length !== refOuter.length || outer.some((l, i) => l !== refOuter[i])) {
         restMsg = '      the detail outside the day text differs from the ref:\n      ref: ' + q(ref) + '\n      new: ' + q(got);
       }
     }

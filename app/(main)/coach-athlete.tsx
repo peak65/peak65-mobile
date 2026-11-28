@@ -18,11 +18,11 @@ import { AlertTriangle, Check, ChevronLeft, ChevronRight } from 'lucide-react-na
 import { supabase } from '../../lib/supabase';
 import type { MainStackParamList, ProgramDay, ProgramSession, ExerciseItem } from '../_layout';
 import TrendLineChart from '../components/TrendLineChart';
-import { forTimeHeading, groupBySuperset } from '../../lib/programGrouping';
+import { amrapHeading, emomHeading, forTimeHeading, groupBySuperset } from '../../lib/programGrouping';
 import { orderSessions, sessionLabel } from '../../lib/sessionOrder';
 import { syncBadge } from '../../lib/badge';
 import { excludeArchived, visiblePrograms } from '../../lib/programFilters';
-import { Colors, Fonts } from '../../lib/theme';
+import { Colors, Fonts, GroupRule } from '../../lib/theme';
 import { parseExerciseNotes, restText, circuitRestText, isRestRow, restLabel } from '../../lib/exerciseNotes';
 import { activeRoundReps, displayReps, extrasQualifier } from '../../lib/roundReps';
 import DayText from '../../components/DayText';
@@ -996,7 +996,7 @@ function SessionDetail({ day, logs }: { day: ProgramDay; logs: SessionLogRow[] }
                   );
                 }
                 if (group.kind === 'emom' || group.kind === 'part-emom') {
-                  const header = `${(group.label ?? 'EMOM').toUpperCase()}${group.rounds ? ` · ${group.rounds} ROUNDS` : ''}`;
+                  const header = emomHeading(group.members[0].ex);
                   return (
                     <View key={gi} style={styles.detailGroup}>
                       {group.kind === 'part-emom' && group.blockName ? (
@@ -1008,7 +1008,7 @@ function SessionDetail({ day, logs }: { day: ProgramDay; logs: SessionLogRow[] }
                   );
                 }
                 if (group.kind === 'amrap' || group.kind === 'part-amrap') {
-                  const header = `${(group.label ?? 'AMRAP').toUpperCase()}${group.timeCap ? ` · ${group.timeCap} MIN` : ''}`;
+                  const header = amrapHeading(group.members[0].ex);
                   return (
                     <View key={gi} style={styles.detailGroup}>
                       {group.kind === 'part-amrap' && group.blockName ? (
@@ -1337,9 +1337,7 @@ const styles = StyleSheet.create({
   detailGroup: {
     gap: 2,
     marginTop: 2,
-    paddingLeft: 8,
-    borderLeftWidth: 2,
-    borderLeftColor: '#2a2a2a',
+    ...GroupRule,
   },
   detailGroupHeader: {
     color: YELLOW,

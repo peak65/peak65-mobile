@@ -18,9 +18,9 @@ import {
   type WorkoutSample,
 } from '../../lib/healthKit';
 import { deriveZonesFromTimeTrial, type TrainingZones } from '../../lib/zoneDerivation';
-import { Colors, Fonts } from '../../lib/theme';
+import { Colors, Fonts, GroupRule } from '../../lib/theme';
 import LoadFailedCard, { RefreshFailedLabel } from '../../components/LoadFailedCard';
-import { forTimeHeading, groupBySuperset } from '../../lib/programGrouping';
+import { amrapHeading, emomHeading, forTimeHeading, groupBySuperset } from '../../lib/programGrouping';
 import { excludeArchived, visiblePrograms } from '../../lib/programFilters';
 import { cacheUsable, weekCoversToday } from '../../lib/cachePolicy';
 import { orderSessions, sessionLabel } from '../../lib/sessionOrder';
@@ -179,7 +179,7 @@ function SessionDocument({ session, label }: { session: ProgramSession; label: s
             const rounds = group.kind === 'circuit' ? group.rounds : group.rounds;
             const rest = circuitRestText(members[0].ex);
             return (
-              <View key={gi} style={pd.circuitSection}>
+              <View key={gi} style={[pd.circuitSection, pd.groupRule]}>
                 {group.kind === 'part-circuit' && group.blockName ? (
                   <Text style={pd.subBlockLabel}>{group.blockName}</Text>
                 ) : null}
@@ -194,12 +194,13 @@ function SessionDocument({ session, label }: { session: ProgramSession; label: s
             );
           }
           if (group.kind === 'emom' || group.kind === 'part-emom') {
-            // EMOM: never numbered, never advance the counter. Header shows the
-            // label + rounds; each member shows its time_window as a distinct tag.
+            // EMOM: never numbered, never advance the counter. Header names it
+            // EMOM with its label, minutes and rounds (lib/programGrouping.ts
+            // emomHeading); each member shows its time_window as a distinct tag.
             const members = group.members;
-            const header = `${(group.label ?? 'EMOM').toUpperCase()}${group.rounds ? ` · ${group.rounds} ROUNDS` : ''}`;
+            const header = emomHeading(members[0].ex);
             return (
-              <View key={gi} style={pd.circuitSection}>
+              <View key={gi} style={[pd.circuitSection, pd.groupRule]}>
                 {group.kind === 'part-emom' && group.blockName ? (
                   <Text style={pd.subBlockLabel}>{group.blockName}</Text>
                 ) : null}
@@ -216,13 +217,13 @@ function SessionDocument({ session, label }: { session: ProgramSession; label: s
             );
           }
           if (group.kind === 'amrap' || group.kind === 'part-amrap') {
-            // AMRAP: never numbered, never advance the counter. Header shows the
-            // label + TIME CAP (as many rounds as possible within the cap) — this
-            // is the key difference from EMOM, which shows rounds.
+            // AMRAP: never numbered, never advance the counter. Header names it
+            // AMRAP with its label and TIME CAP, read as a cap (lib/programGrouping.ts
+            // amrapHeading) — the key difference from EMOM, which shows rounds.
             const members = group.members;
-            const header = `${(group.label ?? 'AMRAP').toUpperCase()}${group.timeCap ? ` · ${group.timeCap} MIN` : ''}`;
+            const header = amrapHeading(members[0].ex);
             return (
-              <View key={gi} style={pd.circuitSection}>
+              <View key={gi} style={[pd.circuitSection, pd.groupRule]}>
                 {group.kind === 'part-amrap' && group.blockName ? (
                   <Text style={pd.subBlockLabel}>{group.blockName}</Text>
                 ) : null}
@@ -245,7 +246,7 @@ function SessionDocument({ session, label }: { session: ProgramSession; label: s
             // no prescribed rest, so no rest line and no member rest.
             const members = group.members;
             return (
-              <View key={gi} style={pd.circuitSection}>
+              <View key={gi} style={[pd.circuitSection, pd.groupRule]}>
                 {group.kind === 'part-fortime' && group.blockName ? (
                   <Text style={pd.subBlockLabel}>{group.blockName}</Text>
                 ) : null}
@@ -260,7 +261,7 @@ function SessionDocument({ session, label }: { session: ProgramSession; label: s
             // suffixes (e.g. 3A, 3B). Non-MAIN: letter only, NO number, so the
             // grouping still reads while staying unnumbered like its neighbors.
             const node = (
-              <View key={gi}>
+              <View key={gi} style={pd.groupRule}>
                 {group.kind === 'part-superset' && group.blockName ? (
                   <Text style={pd.subBlockLabel}>{group.blockName}</Text>
                 ) : null}
@@ -413,6 +414,8 @@ const pd = StyleSheet.create({
   circuitSection: {
     marginBottom: 8,
   },
+  // Binds a group's members under its header, as the coach view does (lib/theme.ts).
+  groupRule: GroupRule,
   circuitRounds: {
     color: '#f0ede8',
     fontSize: 14,

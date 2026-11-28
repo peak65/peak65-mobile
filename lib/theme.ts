@@ -28,6 +28,15 @@ export const Fonts = {
   metricHeavy: 'BarlowCondensed_900Black',
 } as const;
 
+// The left rule that binds a group's movements together - circuit, EMOM, AMRAP, For
+// Time, superset - under its header. First drawn in the coach view (detailGroup), now
+// shared so the Program tab and Home draw the same rule.
+export const GroupRule = {
+  paddingLeft: 8,
+  borderLeftWidth: 2,
+  borderLeftColor: '#2a2a2a',
+} as const;
+
 export function scoreColor(score: number): string {
   if (score >= 70) return Colors.green;
   if (score >= 40) return Colors.yellow;

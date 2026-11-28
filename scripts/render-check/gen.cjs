@@ -144,8 +144,51 @@ function dayFixtures() {
   }));
 }
 
+// Group headers and the rule that binds a group's members (lib/programGrouping.ts
+// emomHeading / amrapHeading, lib/theme.ts GroupRule). One group per fixture, after a
+// numbered single so the group sits among ordinary exercises. Each carries its expected
+// header, written by hand: header is null for a group with no header (a superset).
+// check-groups.cjs compares the Program tab and the coach view against these.
+function groupFixtures() {
+  const single = { name: 'Back Squat', sets: 3, reps: '5' };
+  const em = (fields, members = 2) => Array.from({ length: members }, (_, k) => ({
+    name: `EMOM move ${k + 1}`, reps: String(6 + k * 4), emom_id: 'e1', ...fields,
+  }));
+  const am = (fields) => [1, 2].map(k => ({ name: `AMRAP move ${k}`, reps: '10', amrap_id: 'a1', ...fields }));
+  const cases = [
+    ['EMOM labelled',             em({ emom_label: 'Technique', emom_total_minutes: 10, emom_rounds: 10 }), 'EMOM — TECHNIQUE · 10 MIN · 10 ROUNDS'],
+    ['EMOM unlabelled',           em({ emom_total_minutes: 12, emom_rounds: 6 }),                             'EMOM — 12 MIN · 6 ROUNDS'],
+    ['EMOM empty-string label',   em({ emom_label: '', emom_total_minutes: 10, emom_rounds: 10 }),           'EMOM — 10 MIN · 10 ROUNDS'],
+    ['EMOM blank label',          em({ emom_label: '   ', emom_rounds: 5 }),                                   'EMOM — 5 ROUNDS'],
+    ['EMOM no rounds',            em({ emom_label: 'Engine', emom_total_minutes: 16 }),                       'EMOM — ENGINE · 16 MIN'],
+    ['EMOM no minutes',           em({ emom_label: 'Engine', emom_rounds: 8 }),                               'EMOM — ENGINE · 8 ROUNDS'],
+    ['EMOM one round',            em({ emom_total_minutes: 1, emom_rounds: 1 }),                              'EMOM — 1 MIN · 1 ROUND'],
+    ['EMOM nothing set',          em({ emom_label: '' }),                                                     'EMOM'],
+    ['EMOM non-string label',     em({ emom_label: 42, emom_total_minutes: 10 }),                             'EMOM — 10 MIN'],
+    ['EMOM member time windows',  [
+      { name: 'Burpee Broad Jumps', reps: '6', emom_id: 'e1', emom_label: 'Technique', emom_total_minutes: 20, emom_rounds: 10, time_window: '0-1' },
+      { name: 'Wall Balls', reps: '10', emom_id: 'e1', emom_label: 'Technique', emom_total_minutes: 20, emom_rounds: 10, time_window: '1-2' },
+    ], 'EMOM — TECHNIQUE · 20 MIN · 10 ROUNDS', ['0-1', '1-2']],
+    ['AMRAP labelled',            am({ amrap_label: 'Finisher', amrap_time_cap: 20 }),                        'AMRAP — FINISHER · 20 MIN CAP'],
+    ['AMRAP unlabelled',          am({ amrap_time_cap: 12 }),                                                 'AMRAP — 12 MIN CAP'],
+    ['AMRAP empty-string label',  am({ amrap_label: '', amrap_time_cap: 15 }),                                'AMRAP — 15 MIN CAP'],
+    ['AMRAP no cap',              am({ amrap_label: 'Finisher' }),                                            'AMRAP — FINISHER'],
+    ['AMRAP nothing set',         am({ amrap_label: '' }),                                                    'AMRAP'],
+    // The rule on the other group types; their headers are unchanged by this build.
+    ['circuit',                   [1, 2].map(k => ({ name: `Circuit move ${k}`, reps: '10', circuit_id: 'c1', circuit_rounds: 3 })), '3 Rounds:'],
+    ['For Time',                  [1, 2].map(k => ({ name: `For Time move ${k}`, reps: '21', for_time_id: 'f1', for_time_rounds: 3 })), 'FOR TIME — 3 ROUNDS'],
+    ['superset',                  [1, 2].map(k => ({ name: `Superset move ${k}`, sets: 3, reps: '8', superset_id: 's1' })), null],
+  ];
+  return cases.map(([id, members, header, windows]) => ({
+    kind: 'groups', id: 'group: ' + id, header, windows: windows ?? [],
+    members: members.map(m => m.name),
+    day: day([sess('Group Session', [{ block_name: 'MAIN', exercises: [single, ...members] }])]),
+  }));
+}
+
 const st = structure();
 fs.writeFileSync(dir + '/structure.json', JSON.stringify(st));
 fs.writeFileSync(dir + '/structure-rest.json', JSON.stringify(withRests(st)));
 fs.writeFileSync(dir + '/rest.json', JSON.stringify(restFixtures()));
 fs.writeFileSync(dir + '/day.json', JSON.stringify(dayFixtures()));
+fs.writeFileSync(dir + '/groups.json', JSON.stringify(groupFixtures()));

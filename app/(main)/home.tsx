@@ -38,9 +38,9 @@ import { weekCoveringToday } from '../../lib/weekSelection';
 import { perfLog, sinceAppStart } from '../../lib/perf';
 import { isRestRow } from '../../lib/exerciseNotes';
 import { activeRoundReps, displayReps, extrasQualifier } from '../../lib/roundReps';
-import { forTimeHeading } from '../../lib/programGrouping';
+import { amrapHeading, emomHeading, forTimeHeading } from '../../lib/programGrouping';
 import { orderSessions, sessionLabel } from '../../lib/sessionOrder';
-import { Colors, Fonts, scoreColor } from '../../lib/theme';
+import { Colors, Fonts, GroupRule, scoreColor } from '../../lib/theme';
 import { Flags } from '../../lib/flags';
 import DayText from '../../components/DayText';
 import { dayTitle } from '../../lib/dayText';
@@ -1330,7 +1330,8 @@ export default function HomeScreen() {
                           </View>
                         );
                       };
-                      // Inner walk: group a slice of exercises by emom_id / circuit_id,
+                      // Inner walk: group a slice of exercises by emom_id / amrap_id /
+                      // for_time_id / circuit_id / superset_id,
                       // standalone otherwise. Used both at the top level and within a Part.
                       const renderExerciseSlice = (slice: ExerciseItem[], kp: string): React.ReactNode[] => {
                         const nodes: React.ReactNode[] = [];
@@ -1341,11 +1342,9 @@ export default function HomeScreen() {
                             const eId = ex.emom_id;
                             const members: ExerciseItem[] = [];
                             while (j < slice.length && slice[j].emom_id === eId) { members.push(slice[j]); j++; }
-                            const label  = (members[0].emom_label ?? 'EMOM').toUpperCase();
-                            const rounds = members[0].emom_rounds;
-                            const header = `${label}${rounds ? ` · ${rounds} ROUNDS` : ''}`;
+                            const header = emomHeading(members[0]);
                             nodes.push(
-                              <View key={`${kp}-emom-${j}`}>
+                              <View key={`${kp}-emom-${j}`} style={styles.groupRule}>
                                 <Text style={styles.circuitRoundsLabel}>{header}</Text>
                                 {members.map((m, mi) => (
                                   <View key={`${kp}-em-${j}-${mi}`} style={styles.emomMemberRow}>
@@ -1359,11 +1358,9 @@ export default function HomeScreen() {
                             const aId = ex.amrap_id;
                             const members: ExerciseItem[] = [];
                             while (j < slice.length && slice[j].amrap_id === aId) { members.push(slice[j]); j++; }
-                            const label   = (members[0].amrap_label ?? 'AMRAP').toUpperCase();
-                            const timeCap = members[0].amrap_time_cap;
-                            const header  = `${label}${timeCap ? ` · ${timeCap} MIN` : ''}`;
+                            const header = amrapHeading(members[0]);
                             nodes.push(
-                              <View key={`${kp}-amrap-${j}`}>
+                              <View key={`${kp}-amrap-${j}`} style={styles.groupRule}>
                                 <Text style={styles.circuitRoundsLabel}>{header}</Text>
                                 {members.map((m, mi) => (
                                   <View key={`${kp}-am-${j}-${mi}`} style={styles.emomMemberRow}>
@@ -1380,7 +1377,7 @@ export default function HomeScreen() {
                             const members: ExerciseItem[] = [];
                             while (j < slice.length && slice[j].for_time_id === fId) { members.push(slice[j]); j++; }
                             nodes.push(
-                              <View key={`${kp}-ft-${j}`}>
+                              <View key={`${kp}-ft-${j}`} style={styles.groupRule}>
                                 <Text style={styles.circuitRoundsLabel}>{forTimeHeading(members[0])}</Text>
                                 {members.map((m, mi) => line(m, `${kp}-ftm-${j}-${mi}`, true, true))}
                               </View>,
@@ -1391,9 +1388,20 @@ export default function HomeScreen() {
                             while (j < slice.length && slice[j].circuit_id === cId) { members.push(slice[j]); j++; }
                             const rounds = members[0].circuit_rounds ?? 4;
                             nodes.push(
-                              <View key={`${kp}-c-${j}`}>
+                              <View key={`${kp}-c-${j}`} style={styles.groupRule}>
                                 <Text style={styles.circuitRoundsLabel}>{rounds} Rounds</Text>
                                 {members.map((m, mi) => line(m, `${kp}-cm-${j}-${mi}`, true, true))}
+                              </View>,
+                            );
+                          } else if (ex.superset_id) {
+                            // Superset: no header, as on the Program tab; the rule alone
+                            // binds its movements. Sets still show - a superset keeps them.
+                            const sId = ex.superset_id;
+                            const members: ExerciseItem[] = [];
+                            while (j < slice.length && slice[j].superset_id === sId) { members.push(slice[j]); j++; }
+                            nodes.push(
+                              <View key={`${kp}-ss-${j}`} style={styles.groupRule}>
+                                {members.map((m, mi) => line(m, `${kp}-ssm-${j}-${mi}`, false, true))}
                               </View>,
                             );
                           } else {
@@ -1832,6 +1840,8 @@ const styles = StyleSheet.create({
   emomMemberRow: {
     flexDirection: 'row', alignItems: 'flex-start',
   },
+  // Binds a group's members under its header, as the coach view does (lib/theme.ts).
+  groupRule: GroupRule,
   emomWindow: {
     color: '#e8ff47', fontSize: 12, fontWeight: '700', marginRight: 8, minWidth: 30,
   },

@@ -9,7 +9,7 @@ scripts/render-check/run.sh          # HEAD vs working tree
 scripts/render-check/run.sh <ref>    # <ref> vs working tree
 ```
 
-It exits 0 and ends `RENDER CHECK: CLEAN` when all five checks pass. Otherwise it
+It exits 0 and ends `RENDER CHECK: CLEAN` when all six checks pass. Otherwise it
 exits non-zero and ends `RENDER CHECK: FAILED`. The full output lands in a temp
 directory, and the last lines print its path.
 
@@ -40,7 +40,7 @@ Every `Text` is printed, every exercise name included. The run fails
 either screen. A missing name has already gone unnoticed for two builds, so
 this check is not optional.
 
-## The five checks
+## The six checks
 
 1. **Structure, no rest fields** (`structure.json`): must be byte-identical
    between the ref and the working tree. It covers ladders, drop sets (after reps
@@ -66,13 +66,30 @@ this check is not optional.
    the day text block taken out, it must match what the ref printed, so a day
    without title or note renders identically.
 
+6. **Group headers and the rule that binds their members** (`groups.json`):
+   `check-groups.cjs` checks, on the Program tab and the coach view, that each
+   group renders inside one ruled container (`groupRule` / `detailGroup`), that
+   its header is exactly the one written by hand in `gen.cjs` `groupFixtures()`,
+   that every member sits inside the container and the single before it does not,
+   and that a member's minute window shows beside it. It covers EMOM labelled,
+   unlabelled, empty-string, blank and non-string labels, with no rounds, no
+   minutes, one round and nothing set; AMRAP labelled, unlabelled, empty-string,
+   no cap and nothing set; a member with a time window; and a circuit, a For Time
+   and a superset for the rule.
+
+Checks 5 and 6 run in the working tree only. Their fixtures are also rendered at
+the ref, for comparison: an older ref may lack the feature or throw on a fixture
+the build fixes, so a harness failure there is reported as a note and not counted.
+Throws at the ref show in check 3's count.
+
 ## Files
 
 - `run.sh`: snapshots, runs everything, reports.
-- `gen.cjs <outDir>`: writes the four fixture files.
+- `gen.cjs <outDir>`: writes the five fixture files.
 - `harness.cjs <root> <fixtures.json>`: renders one tree.
 - `check-rest.cjs <outDir>`: check 4.
 - `check-day.cjs <outDir>`: check 5.
+- `check-groups.cjs <outDir>`: check 6.
 
 ## Keeping it honest
 

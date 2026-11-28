@@ -22,10 +22,19 @@ git -C "$REPO" archive "$REF" app lib components | tar -x -C "$OUT/base" || { ec
 node "$HERE/gen.cjs" "$OUT" || exit 1
 
 for tree in base new; do
-  for fx in structure structure-rest rest day; do
+  for fx in structure structure-rest rest day groups; do
     node "$HERE/harness.cjs" "$OUT/$tree" "$OUT/$fx.json" > "$OUT/out-$tree-$fx.txt" 2> "$OUT/err-$tree-$fx.txt"
     code=$?
-    if [ $code -ne 0 ]; then echo "FAIL harness $tree/$fx exited $code"; cat "$OUT/err-$tree-$fx.txt"; fail=1; fi
+    if [ $code -ne 0 ]; then
+      # day and groups are checked in the working tree only (checks 5 and 6). At the
+      # ref they are for comparison, and an older ref may lack the feature or throw on
+      # a fixture the build fixes, so a failure there is reported, not counted.
+      if [ $tree = base ] && { [ $fx = day ] || [ $fx = groups ]; }; then
+        echo "note: harness $tree/$fx exited $code at $REF (not counted; see check 3 for throws)"
+      else
+        echo "FAIL harness $tree/$fx exited $code"; cat "$OUT/err-$tree-$fx.txt"; fail=1
+      fi
+    fi
   done
 done
 echo "$(head -1 "$OUT/err-new-structure.txt")"
@@ -70,6 +79,14 @@ node "$HERE/check-day.cjs" "$OUT" > "$OUT/check-day.txt"
 code=$?
 grep -A3 -E '^BAD' "$OUT/check-day.txt"
 tail -1 "$OUT/check-day.txt"
+[ $code -ne 0 ] && fail=1
+
+echo
+echo "== 6. Group headers and the rule binding their members vs the expectations in gen.cjs (working tree)"
+node "$HERE/check-groups.cjs" "$OUT" > "$OUT/check-groups.txt"
+code=$?
+grep -A4 -E '^BAD' "$OUT/check-groups.txt"
+tail -1 "$OUT/check-groups.txt"
 [ $code -ne 0 ] && fail=1
 
 echo
