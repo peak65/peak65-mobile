@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useContext, useMemo, useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, KeyboardAvoidingView, Platform, Alert,
@@ -11,8 +11,12 @@ import HRUploadPrompt from '../../components/HRUploadPrompt';
 import { canShowUndo, confirmUndo, dropLogFromCaches, reportUndoResult, undoSessionLog } from '../../lib/sessionLogUndo';
 import { Colors, Fonts } from '../../lib/theme';
 import { getSessionPaceTargets } from '../../lib/pace';
-import { isRestRow } from '../../lib/exerciseNotes';
-import type { MainStackParamList, ProgramSession } from '../_layout';
+import {
+  badWeight, buildSetResults, detectSessionType, groupCards, initialRows, prescriptionText,
+  setRowField, setRowWeight, showSetCards, strengthCards, type SetRow,
+} from '../../lib/strengthLog';
+import { ProgramStatusContext, type MainStackParamList } from '../_layout';
+import type { ProgramSession } from '../_layout';
 
 type LogSessionRouteProp = RouteProp<MainStackParamList, 'LogSession'>;
 
@@ -24,26 +28,6 @@ type PaceAnswer = { hit: boolean | null; actual: string; note: string };
 // What an untouched piece reads as. Shared constant so a key that has never been
 // tapped renders as unanswered instead of crashing on an undefined lookup.
 const EMPTY_PACE_ANSWER: PaceAnswer = { hit: null, actual: '', note: '' };
-
-function detectSessionType(session: ProgramSession): 'time_trial' | 'amrap' | 'strength' | 'z2' | 'cardio' {
-  const name = (session.name ?? '').toLowerCase();
-  const desc = (session.description ?? '').toLowerCase();
-  // A rest row is never evidence of what kind of session this is.
-  const exercises = (session.blocks ?? []).flatMap(b => b.exercises ?? []).filter(e => !isRestRow(e));
-  const types = exercises.map(e => (e as any).type as string ?? '');
-
-  // Zone 2 when at least one exercise is z2_cardio and every TYPED exercise is.
-  // Untyped exercises are ignored rather than counted against it; the "at least
-  // one" condition keeps a session with no types at all from reading as z2.
-  const typed = types.filter(t => t !== '');
-  const isZ2ByType = typed.includes('z2_cardio') && typed.every(t => t === 'z2_cardio');
-
-  if (/time trial|time-trial/.test(name) || exercises.some(e => /time.trial/i.test(e.name))) return 'time_trial';
-  if (/amrap/.test(name) || /amrap/.test(desc)) return 'amrap';
-  if (isZ2ByType || /zone 2|z2/.test(name)) return 'z2';
-  if (types.some(t => t === 'strength')) return 'strength';
-  return 'cardio';
-}
 
 function getTrialLabel(session: ProgramSession): string {
   const name = session.name ?? '';
@@ -76,6 +60,20 @@ export default function LogSessionScreen() {
   // deliberate: a lift carrying a stray pace or pace_zone must never surface the
   // question, since there is no split to hit.
   const showPaceBlock = paceTargets.length > 0 && !isStrengthSession;
+
+  // Per-set strength logging (lib/strengthLog.ts): Pinnacle only, strength only.
+  // One card per prescribed exercise; a row with no weight is not saved, which is
+  // how a warm-up or cool-down in the same session is skipped.
+  const { isElite } = useContext(ProgramStatusContext);
+  const setCardsOn = showSetCards(session, isElite);
+  const setCards = useMemo(() => (setCardsOn ? strengthCards(session) : []), [sessionJson, setCardsOn]);
+  const setGroups = useMemo(() => groupCards(setCards), [setCards]);
+  const [setRows, setSetRows] = useState<Record<string, SetRow[]>>({});
+  const rowsFor = (key: string): SetRow[] =>
+    setRows[key] ?? initialRows(setCards.find(c => c.key === key)!);
+  function updateRows(key: string, next: (rows: SetRow[]) => SetRow[]) {
+    setSetRows(prev => ({ ...prev, [key]: next(prev[key] ?? initialRows(setCards.find(c => c.key === key)!)) }));
+  }
 
   const [trialValue, setTrialValue] = useState('');
   const [rounds, setRounds] = useState(0);
@@ -168,6 +166,16 @@ export default function LogSessionScreen() {
       );
       return;
     }
+    if (setCardsOn) {
+      const bad = badWeight(setCards, setRows);
+      if (bad) {
+        Alert.alert('Check the weight', `${bad.exercise}, set ${bad.set}: enter the weight as a number.`);
+        return;
+      }
+    }
+    // Only rows with a weight (lib/strengthLog.ts). Nothing entered, nothing written:
+    // the key is left off the insert entirely.
+    const setResults = setCardsOn ? buildSetResults(setCards, setRows) : [];
     setSaving(true);
     try {
       // Rollup scalars. The coach portal's "Missed" chip, the expanded session
@@ -217,9 +225,10 @@ export default function LogSessionScreen() {
         completed:            true,
         completed_at:         new Date().toISOString(),
         session_date:         new Date().toISOString().split('T')[0],
+        ...(setResults.length > 0 ? { set_results: setResults } : {}),
       };
       // Never the payload itself: it carries the athlete's notes and results.
-      console.log('[log-session] inserting session log — type:', sessionType, '| pace pieces:', paceResults.length);
+      console.log('[log-session] inserting session log — type:', sessionType, '| pace pieces:', paceResults.length, '| sets:', setResults.length);
 
       const { data, error } = await supabase
         .from('session_logs')
@@ -319,6 +328,69 @@ export default function LogSessionScreen() {
                   <Text style={ls.roundBtnTxt}>+</Text>
                 </TouchableOpacity>
               </View>
+            </View>
+          )}
+
+          {/* Sets — Pinnacle strength sessions only. One card per exercise, the
+              prescription as written, one row per prescribed set. Big targets and
+              numeric keypads: this is filled in between sets, one-handed. */}
+          {setCardsOn && !saved && setGroups.length > 0 && (
+            <View style={ls.section}>
+              <Text style={ls.label}>SETS — WEIGHT, REPS, RPE</Text>
+              <Text style={ls.setsHint}>Leave the weight blank on anything you didn&apos;t load.</Text>
+              {setGroups.map((group, gi) => (
+                <View key={gi} style={group.supersetId && group.cards.length > 1 ? ls.supersetGroup : null}>
+                  {group.supersetId && group.cards.length > 1 && <Text style={ls.supersetLabel}>SUPERSET</Text>}
+                  {group.cards.map(card => {
+                    const rows = rowsFor(card.key);
+                    return (
+                      <View key={card.key} style={ls.setCard}>
+                        <Text style={ls.setCardName}>{card.name}</Text>
+                        <Text style={ls.setCardRx}>{prescriptionText(card)}</Text>
+                        <View style={ls.setHeadRow}>
+                          <Text style={[ls.setHead, ls.setNumCol]}>SET</Text>
+                          <Text style={[ls.setHead, ls.setWeightCol]}>WEIGHT</Text>
+                          <Text style={[ls.setHead, ls.setRepsCol]}>REPS</Text>
+                          <Text style={[ls.setHead, ls.setRpeCol]}>RPE</Text>
+                        </View>
+                        {rows.map((row, i) => (
+                          <View key={i} style={ls.setRow}>
+                            <Text style={[ls.setNum, ls.setNumCol]}>{i + 1}</Text>
+                            <TextInput
+                              style={[ls.setInput, ls.setWeightCol, !row.weightTyped && row.weight !== '' && ls.setInputCopied]}
+                              value={row.weight}
+                              onChangeText={v => updateRows(card.key, rs => setRowWeight(rs, i, v))}
+                              placeholder="—"
+                              placeholderTextColor={Colors.textSecondary}
+                              keyboardType="decimal-pad"
+                              selectTextOnFocus
+                              accessibilityLabel={`${card.name} set ${i + 1} weight`}
+                            />
+                            <TextInput
+                              style={[ls.setInput, ls.setRepsCol]}
+                              value={row.reps}
+                              onChangeText={v => updateRows(card.key, rs => setRowField(rs, i, 'reps', v))}
+                              keyboardType="number-pad"
+                              selectTextOnFocus
+                              accessibilityLabel={`${card.name} set ${i + 1} reps`}
+                            />
+                            <TextInput
+                              style={[ls.setInput, ls.setRpeCol]}
+                              value={row.rpe}
+                              onChangeText={v => updateRows(card.key, rs => setRowField(rs, i, 'rpe', v))}
+                              placeholder="—"
+                              placeholderTextColor={Colors.textSecondary}
+                              keyboardType="decimal-pad"
+                              selectTextOnFocus
+                              accessibilityLabel={`${card.name} set ${i + 1} RPE`}
+                            />
+                          </View>
+                        ))}
+                      </View>
+                    );
+                  })}
+                </View>
+              ))}
             </View>
           )}
 
@@ -544,6 +616,22 @@ const ls = StyleSheet.create({
   rpeTxt:          { color: '#f0ede8', fontSize: 14, fontWeight: '600' },
   rpeTxtSelected:  { color: '#080808' },
   rpeLabel:        { color: Colors.textSecondary, fontSize: 13, marginTop: 10 },
+  setsHint:        { color: Colors.textSecondary, fontSize: 13, marginTop: -4, marginBottom: 16 },
+  supersetGroup:   { borderLeftWidth: 3, borderLeftColor: '#e8ff47', paddingLeft: 12, marginBottom: 8 },
+  supersetLabel:   { color: Colors.textSecondary, fontSize: 11, fontWeight: '700', letterSpacing: 2, marginBottom: 8 },
+  setCard:         { backgroundColor: Colors.card, padding: 14, marginBottom: 12 },
+  setCardName:     { color: Colors.textPrimary, fontSize: 18, fontWeight: '700' },
+  setCardRx:       { color: '#e8ff47', fontSize: 15, fontFamily: Fonts.metric, marginTop: 2, marginBottom: 12 },
+  setHeadRow:      { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
+  setHead:         { color: Colors.textSecondary, fontSize: 11, fontWeight: '700', letterSpacing: 1.5 },
+  setRow:          { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
+  setNum:          { color: Colors.textSecondary, fontSize: 18, fontFamily: Fonts.metric, textAlign: 'center' },
+  setNumCol:       { width: 32 },
+  setWeightCol:    { flex: 1.4 },
+  setRepsCol:      { flex: 1 },
+  setRpeCol:       { flex: 1 },
+  setInput:        { height: 56, backgroundColor: '#1a1a1a', color: Colors.textPrimary, fontSize: 22, fontFamily: Fonts.metric, textAlign: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  setInputCopied:  { color: Colors.textSecondary },
   modRow:          { flexDirection: 'row', gap: 12 },
   modOption:       { flex: 1, paddingVertical: 16, paddingHorizontal: 12, backgroundColor: '#1a1a1a', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
   modOptionSelected: { backgroundColor: '#e8ff47', borderColor: '#e8ff47' },

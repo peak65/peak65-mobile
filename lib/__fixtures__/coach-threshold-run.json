@@ -1,0 +1,68 @@
+{
+ "name": "Threshold Run",
+ "time": "AM",
+ "blocks": [
+  {
+   "exercises": [
+    {
+     "name": "Z2 Run",
+     "pace": null,
+     "reps": "10 Minutes",
+     "rest": null,
+     "sets": 1,
+     "notes": null,
+     "emom_id": null,
+     "amrap_id": null,
+     "block_id": null,
+     "block_name": null,
+     "circuit_id": null,
+     "emom_label": null,
+     "amrap_label": null,
+     "emom_rounds": null,
+     "superset_id": null,
+     "time_window": null,
+     "circuit_rest": null,
+     "amrap_time_cap": null,
+     "circuit_rounds": null,
+     "emom_total_minutes": null
+    }
+   ],
+   "block_name": "Warm-up"
+  },
+  {
+   "exercises": [
+    {
+     "name": "Threshold Run",
+     "pace": "6:18/Mi",
+     "reps": "3:30",
+     "rest": "45 Seconds standing rest",
+     "sets": 5,
+     "notes": "Pace: 6:18/Mi",
+     "emom_id": null,
+     "amrap_id": null,
+     "block_id": null,
+     "block_name": null,
+     "circuit_id": null,
+     "emom_label": null,
+     "amrap_label": null,
+     "emom_rounds": null,
+     "superset_id": null,
+     "time_window": null,
+     "circuit_rest": null,
+     "amrap_time_cap": null,
+     "circuit_rounds": null,
+     "emom_total_minutes": null
+    }
+   ],
+   "block_name": "Main"
+  },
+  {
+   "exercises": [],
+   "block_name": "Cool-down"
+  }
+ ],
+ "modality": "run",
+ "description": "",
+ "session_type": "threshold",
+ "duration_minutes": 35
+}
