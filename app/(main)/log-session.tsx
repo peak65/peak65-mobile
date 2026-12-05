@@ -64,8 +64,10 @@ export default function LogSessionScreen() {
   // Per-set strength logging (lib/strengthLog.ts): Pinnacle only, strength only.
   // One card per prescribed exercise; a row with no weight is not saved, which is
   // how a warm-up or cool-down in the same session is skipped.
-  const { isElite } = useContext(ProgramStatusContext);
-  const setCardsOn = showSetCards(session, isElite);
+  // Gated on the profile's tier, not isElite: isElite is false for anyone who
+  // coaches, and a coach on tier 'elite' who trains here logs lifts too.
+  const { tier } = useContext(ProgramStatusContext);
+  const setCardsOn = showSetCards(session, tier === 'elite');
   const setCards = useMemo(() => (setCardsOn ? strengthCards(session) : []), [sessionJson, setCardsOn]);
   const setGroups = useMemo(() => groupCards(setCards), [setCards]);
   const [setRows, setSetRows] = useState<Record<string, SetRow[]>>({});

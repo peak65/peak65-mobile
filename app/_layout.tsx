@@ -225,10 +225,15 @@ export const ConnectivityContext = React.createContext<{
 // Pinnacle status, resolved once in resolveAppState and read by the tabs.
 // isElite gates every automatic program generator; awaitingProgram switches
 // Home / Program / History to the "coach is building your program" state.
+// tier is the profile's own tier for every signed-in account, coaches included.
+// isElite is false for anyone who coaches (resolveRoute returns before the
+// Pinnacle branch), so a feature about the account's own training - the strength
+// set cards - reads tier instead. Nothing that reads isElite should switch to it.
 export const ProgramStatusContext = React.createContext<{
   isElite: boolean;
   awaitingProgram: boolean;
-}>({ isElite: false, awaitingProgram: false });
+  tier: string | null;
+}>({ isElite: false, awaitingProgram: false, tier: null });
 
 function MainTabs() {
   const isCoach           = React.useContext(CoachContext);
@@ -408,11 +413,13 @@ async function hasActiveProgram(userId: string): Promise<boolean> {
 
 // isElite / awaitingProgram are resolved here so the tabs never have to
 // re-query them. Both default to false, so only the Pinnacle branch sets them.
+// tier is set for every account whose profile loaded, whatever its role.
 type ResolveResult = {
   state: AppState;
   isCoach: boolean;
   isElite?: boolean;
   awaitingProgram?: boolean;
+  tier?: string | null;
   // Set only when state is 'legal': where the account goes after accepting,
   // and the name recorded with the acceptance.
   next?: AppState;
@@ -478,7 +485,10 @@ async function resolveAppState(
   }
   const isCoachMember = !coachRes.error && !!coachRes.data;
 
-  const base = await resolveRoute(profile, isCoachMember, () => hasProgramP);
+  // The tier is added here, outside resolveRoute, so it is the same for a coach as
+  // for an athlete; resolveRoute and the isElite it returns are unchanged.
+  const routed = await resolveRoute(profile, isCoachMember, () => hasProgramP);
+  const base: ResolveResult = { ...routed, tier: profile?.tier ?? null };
 
   // ── Legal gate ──────────────────────────────────────────────────────────────
   // Wraps the routing rather than sitting inside it, so every signed-in
@@ -496,6 +506,7 @@ async function resolveAppState(
       isCoach:         base.isCoach,
       isElite:         base.isElite,
       awaitingProgram: base.awaitingProgram,
+      tier:            base.tier,
       next:            base.state,
       fullName,
     };
@@ -593,6 +604,8 @@ type CachedResolution = {
   isCoach: boolean;
   isElite: boolean;
   awaitingProgram: boolean;
+  // Absent in an entry saved before tier was added; read back as null.
+  tier?: string | null;
 };
 
 async function saveResolution(userId: string, r: ResolveResult): Promise<void> {
@@ -604,6 +617,7 @@ async function saveResolution(userId: string, r: ResolveResult): Promise<void> {
     isCoach:         r.isCoach,
     isElite:         !!r.isElite,
     awaitingProgram: !!r.awaitingProgram,
+    tier:            r.tier ?? null,
   };
   try { await AsyncStorage.setItem(RESOLUTION_CACHE_KEY, JSON.stringify(entry)); } catch {}
 }
@@ -615,7 +629,7 @@ async function readResolution(userId: string | null): Promise<ResolveResult | nu
     if (!raw) return null;
     const c = JSON.parse(raw) as CachedResolution;
     if (c.userId !== userId || c.legalVersion !== LEGAL_VERSION || !cacheUsable(c.savedAt)) return null;
-    return { state: 'authenticated', isCoach: c.isCoach, isElite: c.isElite, awaitingProgram: c.awaitingProgram };
+    return { state: 'authenticated', isCoach: c.isCoach, isElite: c.isElite, awaitingProgram: c.awaitingProgram, tier: c.tier ?? null };
   } catch {
     return null;
   }
@@ -779,6 +793,7 @@ export default function RootLayout() {
   const [isCoach,    setIsCoach]    = useState(false);
   const [isElite,    setIsElite]    = useState(false);
   const [awaitingProgram, setAwaitingProgram] = useState(false);
+  const [tier,       setTier]       = useState<string | null>(null);
   const [hasUnread,  setHasUnread]  = useState(false);
   const [legalParams, setLegalParams] = useState<MainStackParamList['LegalAccept']>({ next: 'authenticated', fullName: null });
   // Increments per resolution so only the newest result is applied.
@@ -876,6 +891,7 @@ export default function RootLayout() {
     setIsCoach(r.isCoach);
     setIsElite(!!r.isElite);
     setAwaitingProgram(!!r.awaitingProgram);
+    setTier(r.tier ?? null);
     setLegalParams({ next: r.next ?? 'authenticated', fullName: r.fullName ?? null });
     setOfflineMode(fromCache ? 'cached' : null);
 
@@ -1089,7 +1105,7 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <CoachContext.Provider value={isCoach}>
-        <ProgramStatusContext.Provider value={{ isElite, awaitingProgram }}>
+        <ProgramStatusContext.Provider value={{ isElite, awaitingProgram, tier }}>
           <UnreadContext.Provider value={{ hasUnread, setHasUnread }}>
           <ConnectivityContext.Provider value={connectivityValue}>
             {/* Keyed on the route so a real resolution that disagrees with the

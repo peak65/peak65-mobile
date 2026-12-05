@@ -226,7 +226,7 @@ test('everything written today is still written, unchanged; set_results is the o
 });
 
 test('the set cards render only when setCardsOn, and the HR-upload split is untouched', () => {
-  assert.match(SCREEN, /const setCardsOn = showSetCards\(session, isElite\);/);
+  assert.match(SCREEN, /const setCardsOn = showSetCards\(session, tier === 'elite'\);/);
   assert.match(SCREEN, /\{setCardsOn && !saved && setGroups\.length > 0 && \(/);
   // Strength still skips the HR upload, on the same test as before.
   assert.match(SCREEN, /const isStrengthSession =\n\s+\(session\.session_type\?\.toLowerCase\(\)\.includes\('strength'\) \?\? false\) \|\|\n\s+sessionType === 'strength';/);

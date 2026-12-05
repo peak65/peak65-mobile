@@ -4,8 +4,8 @@
 // session, the copy-down rule, and the set_results value written on the same
 // session_logs insert as everything else (the way pace_results is).
 //
-// Pinnacle only, gated on ProgramStatusContext.isElite — a feature gate, not a
-// security boundary.
+// Pinnacle only, gated on ProgramStatusContext.tier === 'elite' (not isElite,
+// which is false for anyone who coaches) — a feature gate, not a security boundary.
 
 import type { ExerciseItem, ProgramSession } from '../app/_layout';
 import { isRestRow, parseExerciseNotes } from './exerciseNotes';
@@ -52,9 +52,9 @@ export function detectSessionType(session: ProgramSession): SessionKind {
   return 'cardio';
 }
 
-/** Set cards show only for a Pinnacle athlete on a strength session. */
-export function showSetCards(session: ProgramSession, isElite: boolean): boolean {
-  return isElite && detectSessionType(session) === 'strength';
+/** Set cards show only for an account on tier 'elite' (coach or not) on a strength session. */
+export function showSetCards(session: ProgramSession, eliteTier: boolean): boolean {
+  return eliteTier && detectSessionType(session) === 'strength';
 }
 
 // ── The cards ──
